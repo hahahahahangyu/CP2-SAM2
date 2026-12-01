@@ -13,6 +13,12 @@ CIs: percentile bootstrap, B=2000, resampling IMAGES (all potholes of a resample
 image come along). Potholes in one image share lighting and are not independent,
 so this is the defensible unit; with ~1.1 potholes per image it is close to the
 per-pothole bootstrap used for the daylight baseline.
+
+--groups / --night-groups (CSV with image,group from scripts/group_duplicates.py):
+resample GROUPS of images that show the same pothole or scene instead of single
+images, and run the Wilcoxon tests on per-group mean differences, so a pothole shot
+47 times counts once. Images missing from the CSV are their own group. Without these
+options every number is exactly as before.
 """
 from __future__ import annotations
 
@@ -42,6 +48,20 @@ def cluster_boot(values: np.ndarray, clusters: np.ndarray, rng, b: int = B) -> t
     draws = rng.multinomial(k, np.full(k, 1 / k), size=b)          # b x k resample counts
     means = (draws @ sums) / (draws @ cnts)
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def load_groups(path) -> dict:
+    if not path:
+        return {}
+    g = pd.read_csv(path)
+    return dict(zip(g["image"], g["group"]))
+
+
+def unit_means(d: np.ndarray, units: np.ndarray, grouped: bool) -> np.ndarray:
+    """Values for the Wilcoxon test: per-group means when grouping, else the values themselves."""
+    if not grouped:
+        return d
+    return pd.Series(d).groupby(units).mean().values
 
 
 def wilcox_p(d: np.ndarray) -> float:
@@ -77,12 +97,16 @@ def main(argv=None) -> int:
     ap.add_argument("--bench", type=Path, default=REPO / "results" / "benchmark.csv")
     ap.add_argument("--night", type=Path)
     ap.add_argument("--out", type=Path, default=REPO / "results" / "tables")
+    ap.add_argument("--groups", type=Path, help="image,group CSV for the benchmark (cluster bootstrap)")
+    ap.add_argument("--night-groups", type=Path, help="image,group CSV for the night check")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(SEED)
 
     df = pd.read_csv(args.bench)
     df["key"] = df["image"] + "#" + df["pothole_id"].astype(str)
+    groups = load_groups(args.groups)
+    df["unit"] = df["image"].map(groups).fillna(df["image"]) if groups else df["image"]
     df["size"] = pd.cut(df["gt_area"] / df["img_area"], SIZE_EDGES, labels=SIZE_LABELS, right=False)
 
     # per-image timing (rows repeat it per pothole)
@@ -93,7 +117,7 @@ def main(argv=None) -> int:
     # 1. summary
     rows = []
     for (m, lv), g in df.groupby(["method", "level"]):
-        lo, hi = cluster_boot(g.iou.values, g.image.values, rng)
+        lo, hi = cluster_boot(g.iou.values, g.unit.values, rng)
         rows.append({"method": m, "level": lv, "n": len(g), "mean_iou": g.iou.mean(), "ci_lo": lo, "ci_hi": hi,
                      "median_iou": g.iou.median(), "pct_ge_075": 100 * (g.iou >= 0.75).mean(),
                      "pct_lt_05": 100 * (g.iou < 0.5).mean(), "sec_per_image": sec.get((m, lv), np.nan)})
@@ -101,13 +125,15 @@ def main(argv=None) -> int:
     summary.to_csv(args.out / "summary.csv", index=False)
 
     wide = df.pivot_table(index="key", columns=["method", "level"], values="iou")
-    img_of = df.drop_duplicates("key").set_index("key")["image"]
+    img_of = df.drop_duplicates("key").set_index("key")["unit"]
 
     def paired(a: tuple, b: tuple) -> dict:
         sub = wide[[a, b]].dropna()
         d = (sub[a] - sub[b]).values
-        lo, hi = cluster_boot(d, img_of.loc[sub.index].values, rng)
-        return {"n": len(d), "mean_diff": d.mean(), "ci_lo": lo, "ci_hi": hi, "wilcoxon_p": wilcox_p(d)}
+        units = img_of.loc[sub.index].values
+        lo, hi = cluster_boot(d, units, rng)
+        return {"n": len(d), "mean_diff": d.mean(), "ci_lo": lo, "ci_hi": hi,
+                "wilcoxon_p": wilcox_p(unit_means(d, units, bool(groups)))}
 
     # 2. drop from daylight, per method
     rows = []
@@ -136,14 +162,14 @@ def main(argv=None) -> int:
     # 4. by size
     rows = []
     for (m, lv, sz), g in df.groupby(["method", "level", "size"], observed=True):
-        lo, hi = cluster_boot(g.iou.values, g.image.values, rng) if len(g) > 1 else (np.nan, np.nan)
+        lo, hi = cluster_boot(g.iou.values, g.unit.values, rng) if len(g) > 1 else (np.nan, np.nan)
         rows.append({"method": m, "level": lv, "size": sz, "n": len(g), "mean_iou": g.iou.mean(),
                      "ci_lo": lo, "ci_hi": hi, "small_n": len(g) < 30})
     by_size = order(pd.DataFrame(rows))
     by_size.to_csv(args.out / "by_size.csv", index=False)
 
     md = ["# Benchmark summary", "",
-          f"Bootstrap B={B}, resampling images. Size bins: {dict(zip(SIZE_LABELS, SIZE_EDGES[1:]))} "
+          f"Bootstrap B={B}, resampling {'groups of repeat images' if groups else 'images'}. Size bins: {dict(zip(SIZE_LABELS, SIZE_EDGES[1:]))} "
           "(upper edges, fraction of image area; same bins as the daylight baseline).", "",
           "## Mean IoU [95% CI]", ""]
     piv = summary.assign(cell=[fmt_ci(r.mean_iou, r.ci_lo, r.ci_hi) for r in summary.itertuples()]) \
@@ -160,24 +186,28 @@ def main(argv=None) -> int:
     # 5. night (box level)
     if args.night and args.night.exists():
         nd = pd.read_csv(args.night)
+        ngroups = load_groups(args.night_groups)
+        nd["unit"] = nd["image"].map(ngroups).fillna(nd["image"]) if ngroups else nd["image"]
         rows = []
         for (m, pr), g in nd.groupby(["method", "prompt"]):
             r = {"method": m, "prompt": pr, "n_boxes": len(g)}
             for col in ("box_iou", "fill", "spill"):
-                lo, hi = cluster_boot(g[col].values, g.image.values, rng)
+                lo, hi = cluster_boot(g[col].values, g.unit.values, rng)
                 r.update({col: g[col].mean(), f"{col}_lo": lo, f"{col}_hi": hi})
             r["pct_box_iou_ge_05"] = 100 * (g.box_iou >= 0.5).mean()
             rows.append(r)
         night = order(pd.DataFrame(rows))
         night.to_csv(args.out / "night.csv", index=False)
         nw = nd.pivot_table(index=["image", "ann_id"], columns="method", values="box_iou").reset_index()
+        nw["unit"] = nw["image"].map(ngroups).fillna(nw["image"]) if ngroups else nw["image"]
         nrows = []
         for m in [c for c in nw.columns if c in METHOD_ORDER and c != "sam"]:
             if "sam" in nw:
-                sub = nw[["image", m, "sam"]].dropna()
+                sub = nw[["unit", m, "sam"]].dropna()
                 d = (sub[m] - sub["sam"]).values
-                lo, hi = cluster_boot(d, sub.image.values, rng)
-                nrows.append({"method": m, "n": len(d), "diff_box_iou": fmt_ci(d.mean(), lo, hi), "wilcoxon_p": wilcox_p(d)})
+                lo, hi = cluster_boot(d, sub.unit.values, rng)
+                nrows.append({"method": m, "n": len(d), "diff_box_iou": fmt_ci(d.mean(), lo, hi),
+                              "wilcoxon_p": wilcox_p(unit_means(d, sub.unit.values, bool(ngroups)))})
         md += ["## Real night (NPD, box level)", "", night.to_markdown(index=False, floatfmt=".3f"), ""]
         if nrows:
             nv = pd.DataFrame(nrows)

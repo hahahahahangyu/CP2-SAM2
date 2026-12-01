@@ -5,6 +5,9 @@ Rules (same as the daylight baseline, scripts/sam_baseline.py):
   * every connected pothole region of >= MIN_AREA px is one instance and one box prompt
   * the test list is data/manifests/potholemix_test.csv (image, source, n_potholes),
     with names like <source>__<stem>.jpg -> <root>/testing/<source>/{images,masks}/<stem>.*
+  * a manifest may add a `split` column (testing / training / validation). Names outside
+    testing are <source>__<split>-<stem>.jpg, because stems repeat across splits
+    (data/manifests/potholemix_all.csv, built by scripts/make_manifest.py).
 
 `load_binary_mask`, `DEFAULT_ROOT`, `find_pair` and the blob/box rule are copied
 from capstone-sample (scripts/prepare_potholemix.py, scripts/sam_baseline.py), so
@@ -26,6 +29,7 @@ MANIFEST = REPO / "data" / "manifests" / "potholemix_test.csv"
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".bmp")
 MIN_AREA = 100            # same blob filter as the daylight baseline
 EXPECTED_POTHOLES = 206   # baseline: 186 images, 206 potholes
+SPLITS = ("testing", "training", "validation")
 
 # ---- copied verbatim from capstone-sample/scripts/prepare_potholemix.py ----
 DEFAULT_ROOT = (Path.home() / "Documents" / "fyp datasets" / "SHREC2022"
@@ -65,11 +69,18 @@ def root_dir() -> Path:
     return Path(os.environ.get("POTHOLEMIX_ROOT", DEFAULT_ROOT)).expanduser()
 
 
-def find_pair(root: Path, name: str):
+def manifest_name(split: str, source: str, stem: str) -> str:
+    """Inverse of find_pair: testing keeps the baseline's names, other splits get a prefix."""
+    return f"{source}__{stem}.jpg" if split == "testing" else f"{source}__{split}-{stem}.jpg"
+
+
+def find_pair(root: Path, name: str, split: str = "testing"):
     """Manifest name '<source>__<stem>.jpg' -> raw (image, mask) paths (as in sam_baseline.py)."""
     source, stem = name.split("__", 1)
     stem = Path(stem).stem
-    folder = root / "testing" / source
+    if split != "testing":
+        stem = stem.removeprefix(f"{split}-")
+    folder = root / split / source
     image = next((folder / "images" / (stem + e) for e in IMAGE_EXTS
                   if (folder / "images" / (stem + e)).is_file()), None)
     mask = next((p for p in (folder / "masks").glob(stem + ".*")), None)
@@ -96,7 +107,7 @@ def load_samples(manifest: Path = MANIFEST, root: Path | None = None, limit: int
         rows = rows[:limit]
     samples = []
     for r in rows:
-        img_p, mask_p = find_pair(root, r["image"])
+        img_p, mask_p = find_pair(root, r["image"], r.get("split") or "testing")
         if img_p is None or mask_p is None:
             print(f"Missing raw file for {r['image']}; skipping.", file=sys.stderr)
             continue
@@ -107,10 +118,12 @@ def load_samples(manifest: Path = MANIFEST, root: Path | None = None, limit: int
         inst = instances_from_mask(mask)
         if inst:
             samples.append(Sample(r["image"], r["source"], img_p, mask_p, inst))
+    # The manifest's own counts are the expectation (186 / 206 for the baseline test list).
     n = sum(len(s.instances) for s in samples)
-    if not limit and (len(samples), n) != (186, EXPECTED_POTHOLES):
-        print(f"WARNING: {len(samples)} images / {n} potholes; baseline had 186 / {EXPECTED_POTHOLES}.",
-              file=sys.stderr)
+    want = (len(rows), sum(int(r["n_potholes"]) for r in rows))
+    if not limit and (len(samples), n) != want:
+        print(f"WARNING: {len(samples)} images / {n} potholes; manifest {manifest.name} lists "
+              f"{want[0]} / {want[1]}.", file=sys.stderr)
     return samples
 
 
