@@ -99,6 +99,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=REPO / "results" / "tables")
     ap.add_argument("--groups", type=Path, help="image,group CSV for the benchmark (cluster bootstrap)")
     ap.add_argument("--night-groups", type=Path, help="image,group CSV for the night check")
+    ap.add_argument("--by-source", action="store_true", help="also write by_source.csv (mean IoU per Pothole Mix source)")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(SEED)
@@ -182,6 +183,22 @@ def main(argv=None) -> int:
     if len(vs):
         md += [vs.assign(diff=[fmt_ci(r.mean_diff, r.ci_lo, r.ci_hi) for r in vs.itertuples()])
                [["level", "method", "n", "diff", "wilcoxon_p", "holm_p"]].to_markdown(index=False, floatfmt=".2g"), ""]
+
+    # 4b. per source (optional; own RNG so the other tables are unchanged)
+    if args.by_source:
+        srng = np.random.default_rng(SEED + 1)
+        rows = []
+        for (src, m, lv), g in df.groupby(["source", "method", "level"]):
+            lo, hi = cluster_boot(g.iou.values, g.unit.values, srng)
+            rows.append({"source": src, "method": m, "level": lv, "n": len(g), "n_units": g.unit.nunique(),
+                         "mean_iou": g.iou.mean(), "ci_lo": lo, "ci_hi": hi})
+        by_src = order(pd.DataFrame(rows)).sort_values(["source", "method", "level"])
+        by_src.to_csv(args.out / "by_source.csv", index=False)
+        md += ["## Mean IoU by source [95% CI]", ""]
+        for src, g in by_src.groupby("source", sort=True):
+            piv = g.assign(cell=[fmt_ci(r.mean_iou, r.ci_lo, r.ci_hi) for r in g.itertuples()]) \
+                .pivot(index="method", columns="level", values="cell")
+            md += [f"### {src} ({g.n.iloc[0]} potholes, {g.n_units.iloc[0]} groups)", "", piv.to_markdown(), ""]
 
     # 5. night (box level)
     if args.night and args.night.exists():

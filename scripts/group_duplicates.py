@@ -21,6 +21,12 @@ Outputs (data/groups/ is committed; the review sheets are not):
   data/groups/<name>_pairs.csv    every matched pair with its inlier count (audit trail)
   runs/groups_review/<name>/      one contact sheet per multi-image group, for checking by eye
 
+Corrections from the by-eye review go in data/groups/<name>_not_same.csv
+(image_a,image_b,reason): those links are removed before grouping; image_b = * cuts
+image_a off from every match. If the two images
+are still joined through other photos, the script says so. After editing it, rebuild
+the groups without re-matching:  ... --reuse-pairs
+
     python scripts/group_duplicates.py potholemix --manifest data/manifests/potholemix_all.csv
     python scripts/group_duplicates.py npd --npd data/raw/NPD --split test valid train --train-sample 333
 """
@@ -170,6 +176,8 @@ def main(argv=None) -> int:
     ap.add_argument("--candidates", type=int, default=15)
     ap.add_argument("--name", help="output name (default: the dataset)")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--reuse-pairs", action="store_true",
+                    help="skip matching; rebuild groups from data/groups/<name>_pairs.csv (after editing _not_same.csv)")
     args = ap.parse_args(argv)
     name = args.name or args.dataset
 
@@ -187,21 +195,49 @@ def main(argv=None) -> int:
         paths = [str(p) for _, _, p, *_ in picked]
         subset = ["npd"] * len(picked)
 
-    print(f"{len(names)} images; extracting SIFT features ...", flush=True)
-    with Pool(args.workers) as pool:
-        feats = pool.map(features, paths, chunksize=8)
-
-    pairs = set()
-    for s in sorted(set(subset)):
-        members = [i for i, x in enumerate(subset) if x == s]
-        if len(members) > 1:
-            pairs |= candidates(feats, members, args.candidates)
-    print(f"verifying {len(pairs)} candidate pairs ...", flush=True)
-    with Pool(args.workers, initializer=_init, initargs=(feats,)) as pool:
-        checked = pool.map(verify, sorted(pairs), chunksize=64)
+    out = REPO / "data" / "groups"
+    index = {n: i for i, n in enumerate(names)}
+    if args.reuse_pairs:
+        with open(out / f"{name}_pairs.csv", newline="") as f:
+            checked = [(index[r["image_a"]], index[r["image_b"]], int(r["inliers"])) for r in csv.DictReader(f)
+                       if r["image_a"] in index and r["image_b"] in index]
+        print(f"{len(names)} images; reusing {len(checked)} matched pairs", flush=True)
+    else:
+        print(f"{len(names)} images; extracting SIFT features ...", flush=True)
+        with Pool(args.workers) as pool:
+            feats = pool.map(features, paths, chunksize=8)
+        pairs = set()
+        for s in sorted(set(subset)):
+            members = [i for i, x in enumerate(subset) if x == s]
+            if len(members) > 1:
+                pairs |= candidates(feats, members, args.candidates)
+        print(f"verifying {len(pairs)} candidate pairs ...", flush=True)
+        with Pool(args.workers, initializer=_init, initargs=(feats,)) as pool:
+            checked = pool.map(verify, sorted(pairs), chunksize=64)
 
     edges = [(i, j) for i, j, n in checked if n >= args.min_inliers]
+    not_same = set()
+    ns_file = out / f"{name}_not_same.csv"
+    if ns_file.exists():
+        with open(ns_file, newline="") as f:
+            for r in csv.DictReader(f):
+                a = index.get(r["image_a"])
+                if r["image_b"] == "*" and a is not None:     # cut this image off from every match
+                    not_same |= {(min(i, j), max(i, j)) for i, j in edges if a in (i, j)}
+                    continue
+                b = index.get(r["image_b"])
+                if a is None or b is None:
+                    print(f"not_same: unknown image in {r}", file=sys.stderr)
+                    continue
+                not_same.add((min(a, b), max(a, b)))
+        before = len(edges)
+        edges = [e for e in edges if (min(e), max(e)) not in not_same]
+        print(f"not_same: {len(not_same)} corrections, {before - len(edges)} links removed")
     labels = components(len(names), edges)
+    for a, b in sorted(not_same):
+        if labels[a] == labels[b]:
+            print(f"WARNING: {names[a]} and {names[b]} are still in one group through other photos",
+                  file=sys.stderr)
     gname = {}
     for i, l in enumerate(labels):
         gname.setdefault(l, f"{name}_g{len(gname):04d}")
@@ -209,19 +245,19 @@ def main(argv=None) -> int:
     for l in labels:
         size[l] += 1
 
-    out = REPO / "data" / "groups"
     out.mkdir(parents=True, exist_ok=True)
     with open(out / f"{name}_groups.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["image", "group", "group_size"])
         for i, n in enumerate(names):
             w.writerow([n, gname[labels[i]], size[labels[i]]])
-    with open(out / f"{name}_pairs.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["image_a", "image_b", "inliers"])
-        for i, j, n in sorted(checked, key=lambda t: -t[2]):
-            if n >= args.min_inliers:
-                w.writerow([names[i], names[j], n])
+    if not args.reuse_pairs:                 # the matcher's own output; corrections stay in _not_same.csv
+        with open(out / f"{name}_pairs.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["image_a", "image_b", "inliers"])
+            for i, j, n in sorted(checked, key=lambda t: -t[2]):
+                if n >= args.min_inliers:
+                    w.writerow([names[i], names[j], n])
     n_multi = contact_sheets(REPO / "runs" / "groups_review" / name, names, paths, labels)
 
     sizes = sorted(size.values(), reverse=True)

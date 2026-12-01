@@ -154,7 +154,10 @@ class UltralyticsSAM:
     def boxes(self, rgb: np.ndarray, boxes: list[list[float]]) -> list[np.ndarray]:
         if not boxes:
             return []
-        masks = self._run(rgb, bboxes=[list(map(float, b)) for b in boxes])
+        # conf=0: ultralytics otherwise silently drops masks scored <= 0.25 (happens on very dark
+        # images), leaving fewer masks than boxes. Earlier runs never dropped one (this check
+        # would have raised), so their results are unchanged.
+        masks = self._run(rgb, bboxes=[list(map(float, b)) for b in boxes], conf=0.0)
         if len(masks) != len(boxes):
             raise RuntimeError(f"ultralytics returned {len(masks)} masks for {len(boxes)} boxes")
         return masks
