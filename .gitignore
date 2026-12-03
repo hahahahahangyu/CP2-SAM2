@@ -1,6 +1,7 @@
 # datasets and data copies (licences: Pothole Mix CC BY-NC 3.0, NPD research-only)
 data/raw/
 data/dark/
+data/degraded/
 datasets/
 *.zip
 *.tgz
@@ -22,6 +23,7 @@ results/**/*.png
 
 # python / editors
 .venv/
+.venv-degrade/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/

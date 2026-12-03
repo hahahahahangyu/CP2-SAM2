@@ -74,19 +74,32 @@ def main(argv=None) -> int:
     ap.add_argument("--root", type=Path, help="Pothole Mix root (or env POTHOLEMIX_ROOT)")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "benchmark.csv")
     ap.add_argument("--overlays", type=int, default=0, help="save overlays for the first N images")
+    ap.add_argument("--effects-dir", type=Path,
+                    help="folder of pre-generated effects (scripts/degrade.py); each subfolder is a level")
     ap.add_argument("--limit", type=int, help="first N images only (smoke test)")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args(argv)
 
     cfg = dk.load_config(args.config)
-    levels = args.levels or ["day", *cfg.levels]
+    # Effects are read from disk, not made here: they need old library versions (see degrade.py).
+    # Without --effects-dir the levels are day + darkness, exactly as before.
+    effects = sorted(d.name for d in args.effects_dir.iterdir() if d.is_dir()) if args.effects_dir else []
+    if set(effects) & {"day", *cfg.levels}:
+        ap.error("an effect folder has the same name as a darkness level")
+    levels = args.levels or ["day", *(effects if args.effects_dir else cfg.levels)]
     for lv in levels:
-        if lv != "day" and lv not in cfg.levels:
+        if lv != "day" and lv not in cfg.levels and lv not in effects:
             ap.error(f"unknown level {lv}")
     device = pick_device(args.device)
     samples = load_samples(args.manifest, args.root, args.limit)
     print(f"{len(samples)} images, {sum(len(s.instances) for s in samples)} potholes, "
           f"levels {levels}, methods {args.methods}, device {device}")
+
+    # Fail before loading any model if the effect set is incomplete.
+    missing = [p for s in samples for lv in levels if lv in effects
+               if not (p := args.effects_dir / lv / f"{Path(s.name).stem}.png").exists()]
+    if missing:
+        ap.error(f"{len(missing)} effect images missing, e.g. {missing[0]}")
 
     bank = MethodBank(args.methods, device)
     done = done_keys(args.out)
@@ -107,7 +120,12 @@ def main(argv=None) -> int:
                 raise ValueError(f"{s.name}: mask {inst.mask.shape} != image {(H, W)}")
         boxes = [g.box for g in gts]
         for lv in levels:
-            img = day if lv == "day" else dk.darken_uint8(day, lv, cfg, s.name)
+            if lv in effects:
+                img = read_rgb(args.effects_dir / lv / f"{Path(s.name).stem}.png")
+                if img.shape != day.shape:   # daylight masks and boxes are reused, so sizes must match
+                    raise ValueError(f"{s.name} {lv}: {img.shape} != {day.shape}")
+            else:
+                img = day if lv == "day" else dk.darken_uint8(day, lv, cfg, s.name)
             luma_in = mean_luma(img)
             for m in args.methods:
                 if (s.name, lv, m) in done or not gts:
