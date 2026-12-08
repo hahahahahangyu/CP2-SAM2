@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAM vs RobustSAM potholes</title>
+<meta name="claude:search" content="Results page for a zero-shot benchmark of pothole segmentation with SAM, three low-light enhancers and RobustSAM. A dot chart compares mean IoU with 95% intervals across simulated darkness levels and blur, fog and rain, filterable by image source, followed by tables of differences from plain SAM and a real-night check. Reads like a research poster or results dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a results poster for a supervisor and examiners
+   IDEA a lab poster at a conference: finding in the title band, one big comparison figure
+   PICTURE dot-and-interval chart, every condition a row, five methods as coloured dots
+   COLOUR oxford blue band, white panels, magenta for the key figures; series use the fixed categorical palette
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT band with title and four figures; full-width chart; then tables in two columns; stacks below 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#14182a,#eef1f8);--mut:light-dark(#545b70,#a3aac0);--band:#0b1f4b;--panel:light-dark(#ffffff,#0e1a3a);--rule:light-dark(#dfe3ec,#26335a);--acc:light-dark(#e0115f,#ff4d8d);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,4.2vw,48px);text-wrap:balance;max-width:22ch}
+h2{font-size:clamp(22px,2.4vw,28px);margin-bottom:10px;text-wrap:balance}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:#fff}
+.top p{color:#c9d3ee}
+.lede{font-size:17px;margin-top:14px}
+.kf{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:14px;margin-top:26px}
+.kf div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:12px 14px}
+.kf b{display:block;font:700 clamp(24px,2.6vw,32px)/1.1 "Red Hat Display",sans-serif;color:#ff6fa3;white-space:nowrap}
+.kf span{font-size:14px;color:#d7def3}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:18px clamp(12px,2vw,24px)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.ctl button{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+:root[data-theme=dark] .ctl button[aria-pressed=true]{background:#2a4a9a}
+.ctl button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-bottom:6px}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.fig{position:relative;min-height:560px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px "Red Hat Text",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:14px;padding:6px 9px;border-radius:6px;opacity:0;transition:opacity .1s;z-index:5;white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:600;color:var(--mut);vertical-align:bottom;white-space:normal}
+td.neg{color:light-dark(#b3261e,#ff8a80)}
+td.pos{color:light-dark(#0a7a3b,#5fd38d)}
+td.ns{color:var(--mut)}
+.bars div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:15px;margin:6px 0}
+.bars .tr{height:14px;background:color-mix(in srgb,var(--rule) 60%,transparent);border-radius:0 4px 4px 0}
+.bars .tr span{display:block;height:100%;border-radius:0 4px 4px 0}
+.bars b{text-align:right;font-variant-numeric:tabular-nums}
+ol,ul{padding-left:1.3em;margin:0 0 12px}
+li{margin-bottom:6px;max-width:72ch}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:20px}
+footer{font-size:14px;color:var(--mut)}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.fig{min-height:620px}}
+@media(prefers-reduced-motion:reduce){#tip{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>RobustSAM never beats plain SAM on potholes, and falls far behind in darkness, fog and rain</h1>
+<p class="lede">CP2-SAM2, a zero-shot benchmark: 2,107 hand-masked potholes from Pothole Mix (1,183 images), each segmented by five methods with the same box prompt and scored by IoU against the daylight mask. Conditions: our darkness levels calibrated to real night photos, plus RobustSAM's own five degradations. 1,183 real night images from NPD as a check.</p>
+<div class="kf">
+<div><b>0.133 vs 0.586</b><span>RobustSAM vs SAM at Severe darkness (mean IoU)</span></div>
+<div><b>−0.142</b><span>RobustSAM minus SAM under its own fog setting</span></div>
+<div><b>0.671 vs 0.730</b><span>RobustSAM vs SAM on real night photos (NPD, box IoU)</span></div>
+<div><b>+0.045 → −0.048</b><span>Gamma vs SAM: gain on simulated Severe darkness, loss on real night</span></div>
+</div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap panel">
+<h2>Mean IoU with 95% interval, every method and condition</h2>
+<div class="ctl" role="group" aria-label="Image source">
+<button data-s="pooled" aria-pressed="true">All 2,107 potholes</button>
+<button data-s="pothole600" aria-pressed="false">pothole600 (619)</button>
+<button data-s="cracks-and-potholes-in-road" aria-pressed="false">CPRID (1,445)</button>
+<button data-s="cnr-road-dataset" aria-pressed="false">Web images (43)</button>
+</div>
+<div class="leg" id="leg"></div>
+<div class="fig"><svg id="ch" role="img" aria-label="Dot chart of mean IoU per method and condition"></svg></div>
+<p class="note" id="srcnote"></p>
+<p class="note">Intervals come from a bootstrap that resamples groups of repeat images (651 groups), not single images. "RobustSAM's own effects" use the settings from RobustSAM's <code>data/augment.py</code>; its "low light" multiplies pixels by 0.6–0.8.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap two">
+<div class="panel">
+<h2>Each method minus plain SAM, same potholes</h2>
+<p class="note" style="margin-top:0">Paired difference in mean IoU. Grey: not significant after Holm correction (p ≥ 0.05). All 2,107 potholes pooled.</p>
+<div class="scroll"><table id="vs"></table></div>
+</div>
+<div class="panel">
+<h2>Real night photos (NPD)</h2>
+<p class="note" style="margin-top:0">1,183 dark images, 2,206 labelled boxes. NPD has boxes only, so the score is IoU between the box around the predicted mask and the labelled box.</p>
+<h3>Box prompt</h3>
+<div class="bars" id="nb"></div>
+<h3 style="margin-top:16px">Centre-point prompt</h3>
+<div class="bars" id="np"></div>
+<p class="note">RobustSAM's point score is not a night result: it returns empty masks for single-point prompts even in daylight (74% empty). Compare it with the box prompt only.</p>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid3">
+<div>
+<h2>Why darkness came first</h2>
+<ul>
+<li>The research question is night-time road inspection. Darkness is the condition that matters for vans and dashcams after dusk; blur, fog and rain are side questions.</li>
+<li>Darkness can be checked against reality. The levels were calibrated to the brightness of real NPD night photos (p75, median, p25), and NPD gives a real-night test. There is no pothole dataset with real fog or rain.</li>
+<li>RobustSAM's "low light" (pixels × 0.6–0.8) is far brighter than a real night road, so it could not answer the question.</li>
+<li>RobustSAM then collapsed in our darkness (0.521 → 0.133). That raised a fairness question: did we just pick conditions it was never trained for? So we re-ran with RobustSAM's own five effects, copied from its code. It still loses to SAM under every one, so the result is not caused by our choice of effects.</li>
+</ul>
+</div>
+<div>
+<h2>What was tested</h2>
+<ol>
+<li>Plain SAM ViT-B</li>
+<li>CLAHE, then SAM</li>
+<li>Adaptive gamma, then SAM</li>
+<li>Zero-DCE, then SAM</li>
+<li>RobustSAM-B (CVPR 2024)</li>
+</ol>
+<p>Conditions: daylight; darkness Mild, Medium, Severe (Lv, Li &amp; Lu Eq. 1 plus CBDNet sensor noise); RobustSAM's low light, fog, motion blur, rain and resampling blur. Same box prompt everywhere; no training.</p>
+</div>
+<div>
+<h2>How to read the sources</h2>
+<p>Report sources separately. In the dark, SAM drops on pothole600 (0.728 → 0.554) but rises on CPRID (0.502 → 0.600).</p>
+<p>The CPRID rise is an artefact: its potholes are tiny (median 0.16% of the image), SAM under-fills them in daylight, and darkness makes it fill more of the box prompt. It is not real robustness.</p>
+<p>Enhancers do little under blur, fog and rain: CLAHE's +0.01 to +0.02 is the same as its daylight gain.</p>
+</div>
+</div></section>
+</main>
+
+<footer class="band" style="padding-top:0"><div class="wrap">Sources in the repo: <code>results/tables_all/</code>, <code>results/tables_all_nightbox/</code>, <code>results/tables_effects/</code>; notes in <code>research_notes/results_2026-12-01_full.md</code> and <code>research_notes/results_effects.md</code>.</div></footer>
+<div id="tip"></div>
+
+<script>
+{
+const D={"pooled":{"day":{"sam":[0.571,0.549,0.594],"clahe":[0.589,0.57,0.613],"gamma":[0.57,0.547,0.595],"zerodce":[0.553,0.531,0.577],"robustsam":[0.521,0.485,0.557]},"mild":{"sam":[0.555,0.533,0.581],"clahe":[0.519,0.495,0.546],"gamma":[0.561,0.538,0.587],"zerodce":[0.558,0.535,0.584],"robustsam":[0.213,0.182,0.255]},"medium":{"sam":[0.57,0.554,0.588],"clahe":[0.54,0.521,0.562],"gamma":[0.591,0.575,0.611],"zerodce":[0.59,0.573,0.608],"robustsam":[0.159,0.129,0.2]},"severe":{"sam":[0.586,0.576,0.596],"clahe":[0.58,0.569,0.591],"gamma":[0.631,0.621,0.641],"zerodce":[0.626,0.616,0.637],"robustsam":[0.133,0.111,0.158]},"rs_brightness":{"sam":[0.566,0.544,0.59],"clahe":[0.584,0.564,0.606],"gamma":[0.557,0.534,0.582],"zerodce":[0.552,0.528,0.575],"robustsam":[0.523,0.49,0.559]},"rs_fog":{"sam":[0.547,0.523,0.572],"clahe":[0.566,0.544,0.589],"gamma":[0.56,0.538,0.584],"zerodce":[0.535,0.512,0.562],"robustsam":[0.405,0.37,0.442]},"rs_motion_blur":{"sam":[0.546,0.526,0.567],"clahe":[0.548,0.53,0.567],"gamma":[0.545,0.525,0.566],"zerodce":[0.529,0.51,0.548],"robustsam":[0.465,0.435,0.497]},"rs_rain":{"sam":[0.556,0.534,0.582],"clahe":[0.565,0.545,0.589],"gamma":[0.559,0.536,0.582],"zerodce":[0.541,0.519,0.566],"robustsam":[0.429,0.398,0.463]},"rs_resample_blur":{"sam":[0.581,0.56,0.602],"clahe":[0.597,0.58,0.616],"gamma":[0.581,0.56,0.604],"zerodce":[0.566,0.547,0.587],"robustsam":[0.505,0.472,0.54]}},"src":{"cnr-road-dataset":{"day":{"sam":[0.633,0.546,0.71],"clahe":[0.638,0.561,0.7],"gamma":[0.632,0.543,0.711],"zerodce":[0.625,0.537,0.703],"robustsam":[0.509,0.423,0.63]},"mild":{"sam":[0.667,0.605,0.73],"clahe":[0.643,0.573,0.713],"gamma":[0.662,0.597,0.728],"zerodce":[0.665,0.6,0.726],"robustsam":[0.48,0.379,0.644]},"medium":{"sam":[0.607,0.544,0.671],"clahe":[0.568,0.495,0.638],"gamma":[0.598,0.535,0.659],"zerodce":[0.601,0.538,0.66],"robustsam":[0.465,0.365,0.615]},"severe":{"sam":[0.562,0.494,0.619],"clahe":[0.541,0.473,0.607],"gamma":[0.562,0.489,0.625],"zerodce":[0.565,0.495,0.626],"robustsam":[0.404,0.316,0.545]},"rs_brightness":{"sam":[0.638,0.554,0.716],"clahe":[0.64,0.56,0.705],"gamma":[0.629,0.544,0.706],"zerodce":[0.633,0.557,0.709],"robustsam":[0.515,0.425,0.635]},"rs_fog":{"sam":[0.671,0.589,0.756],"clahe":[0.685,0.617,0.759],"gamma":[0.679,0.598,0.762],"zerodce":[0.652,0.567,0.739],"robustsam":[0.557,0.459,0.685]},"rs_motion_blur":{"sam":[0.665,0.585,0.74],"clahe":[0.67,0.597,0.741],"gamma":[0.667,0.59,0.736],"zerodce":[0.642,0.562,0.726],"robustsam":[0.552,0.462,0.671]},"rs_rain":{"sam":[0.614,0.542,0.685],"clahe":[0.608,0.547,0.662],"gamma":[0.623,0.549,0.69],"zerodce":[0.611,0.544,0.677],"robustsam":[0.476,0.392,0.603]},"rs_resample_blur":{"sam":[0.683,0.604,0.752],"clahe":[0.676,0.599,0.741],"gamma":[0.677,0.599,0.749],"zerodce":[0.654,0.571,0.727],"robustsam":[0.568,0.483,0.687]}},"cracks-and-potholes-in-road":{"day":{"sam":[0.502,0.49,0.514],"clahe":[0.533,0.522,0.543],"gamma":[0.501,0.489,0.512],"zerodce":[0.488,0.474,0.501],"robustsam":[0.433,0.41,0.455]},"mild":{"sam":[0.522,0.512,0.534],"clahe":[0.487,0.475,0.499],"gamma":[0.536,0.524,0.549],"zerodce":[0.535,0.522,0.547],"robustsam":[0.174,0.156,0.194]},"medium":{"sam":[0.545,0.533,0.557],"clahe":[0.505,0.493,0.518],"gamma":[0.575,0.561,0.589],"zerodce":[0.574,0.56,0.586],"robustsam":[0.106,0.09,0.123]},"severe":{"sam":[0.6,0.591,0.61],"clahe":[0.571,0.56,0.583],"gamma":[0.639,0.629,0.649],"zerodce":[0.636,0.626,0.646],"robustsam":[0.072,0.061,0.083]},"rs_brightness":{"sam":[0.496,0.484,0.507],"clahe":[0.525,0.514,0.535],"gamma":[0.486,0.474,0.498],"zerodce":[0.485,0.472,0.498],"robustsam":[0.442,0.419,0.464]},"rs_fog":{"sam":[0.476,0.464,0.486],"clahe":[0.501,0.49,0.512],"gamma":[0.49,0.479,0.5],"zerodce":[0.47,0.458,0.481],"robustsam":[0.328,0.307,0.35]},"rs_motion_blur":{"sam":[0.482,0.469,0.493],"clahe":[0.494,0.483,0.504],"gamma":[0.48,0.469,0.491],"zerodce":[0.468,0.455,0.48],"robustsam":[0.396,0.374,0.417]},"rs_rain":{"sam":[0.489,0.478,0.499],"clahe":[0.508,0.497,0.518],"gamma":[0.492,0.481,0.501],"zerodce":[0.473,0.462,0.482],"robustsam":[0.379,0.359,0.401]},"rs_resample_blur":{"sam":[0.514,0.503,0.525],"clahe":[0.543,0.533,0.553],"gamma":[0.514,0.503,0.525],"zerodce":[0.504,0.491,0.516],"robustsam":[0.43,0.406,0.451]}},"pothole600":{"day":{"sam":[0.728,0.683,0.767],"clahe":[0.718,0.677,0.756],"gamma":[0.728,0.684,0.769],"zerodce":[0.701,0.655,0.744],"robustsam":[0.725,0.674,0.766]},"mild":{"sam":[0.624,0.559,0.694],"clahe":[0.585,0.506,0.669],"gamma":[0.613,0.543,0.692],"zerodce":[0.606,0.529,0.686],"robustsam":[0.283,0.197,0.396]},"medium":{"sam":[0.626,0.587,0.668],"clahe":[0.621,0.568,0.676],"gamma":[0.628,0.583,0.68],"zerodce":[0.626,0.578,0.678],"robustsam":[0.262,0.183,0.357]},"severe":{"sam":[0.554,0.532,0.578],"clahe":[0.602,0.578,0.626],"gamma":[0.619,0.594,0.644],"zerodce":[0.608,0.582,0.634],"robustsam":[0.258,0.211,0.31]},"rs_brightness":{"sam":[0.725,0.679,0.764],"clahe":[0.716,0.67,0.755],"gamma":[0.719,0.672,0.759],"zerodce":[0.702,0.653,0.742],"robustsam":[0.712,0.661,0.755]},"rs_fog":{"sam":[0.704,0.659,0.739],"clahe":[0.707,0.668,0.742],"gamma":[0.715,0.674,0.751],"zerodce":[0.681,0.635,0.72],"robustsam":[0.572,0.51,0.628]},"rs_motion_blur":{"sam":[0.688,0.658,0.716],"clahe":[0.666,0.631,0.696],"gamma":[0.689,0.658,0.716],"zerodce":[0.664,0.631,0.694],"robustsam":[0.621,0.578,0.658]},"rs_rain":{"sam":[0.709,0.668,0.744],"clahe":[0.697,0.657,0.735],"gamma":[0.71,0.669,0.748],"zerodce":[0.696,0.657,0.732],"robustsam":[0.541,0.477,0.61]},"rs_resample_blur":{"sam":[0.729,0.695,0.758],"clahe":[0.716,0.682,0.752],"gamma":[0.731,0.697,0.763],"zerodce":[0.704,0.671,0.733],"robustsam":[0.678,0.626,0.723]}}},"vs":[["day","clahe",0.018,0.013,0.023,2.2e-17],["day","gamma",-0.001,-0.002,0.0,0.24],["day","zerodce",-0.018,-0.022,-0.014,7.8e-47],["day","robustsam",-0.051,-0.07,-0.033,0.066],["mild","clahe",-0.036,-0.042,-0.03,8.9e-29],["mild","gamma",0.006,-0.0,0.013,0.018],["mild","zerodce",0.003,-0.003,0.01,0.24],["mild","robustsam",-0.343,-0.371,-0.312,2.4e-98],["medium","clahe",-0.03,-0.036,-0.023,2.1e-11],["medium","gamma",0.021,0.014,0.028,3.6e-20],["medium","zerodce",0.02,0.013,0.026,3.7e-23],["medium","robustsam",-0.411,-0.438,-0.381,1.2e-102],["severe","clahe",-0.006,-0.013,0.002,0.24],["severe","gamma",0.045,0.041,0.05,7e-63],["severe","zerodce",0.04,0.036,0.045,2.9e-64],["severe","robustsam",-0.453,-0.481,-0.424,2.8e-104],["rs_brightness","clahe",0.017,0.012,0.022,1.3e-17],["rs_brightness","gamma",-0.009,-0.012,-0.007,1e-55],["rs_brightness","zerodce",-0.015,-0.019,-0.011,1.2e-37],["rs_brightness","robustsam",-0.044,-0.063,-0.027,0.24],["rs_fog","clahe",0.019,0.014,0.024,7.4e-25],["rs_fog","gamma",0.013,0.01,0.016,1.3e-32],["rs_fog","zerodce",-0.011,-0.014,-0.008,3.3e-24],["rs_fog","robustsam",-0.142,-0.161,-0.122,7.7e-41],["rs_motion_blur","clahe",0.002,-0.004,0.007,5.4e-05],["rs_motion_blur","gamma",-0.001,-0.002,0.0,0.59],["rs_motion_blur","zerodce",-0.017,-0.021,-0.014,2.3e-26],["rs_motion_blur","robustsam",-0.081,-0.096,-0.065,8.4e-13],["rs_rain","clahe",0.009,0.004,0.015,2.6e-11],["rs_rain","gamma",0.002,0.001,0.003,1.8e-19],["rs_rain","zerodce",-0.015,-0.018,-0.013,1.1e-43],["rs_rain","robustsam",-0.128,-0.147,-0.109,3.2e-39],["rs_resample_blur","clahe",0.016,0.009,0.022,2.9e-17],["rs_resample_blur","gamma",0.0,-0.001,0.002,0.086],["rs_resample_blur","zerodce",-0.015,-0.019,-0.011,1.4e-28],["rs_resample_blur","robustsam",-0.075,-0.092,-0.06,3.2e-06]],"night":{"point":{"sam":[0.33,0.307,0.352,28.1],"clahe":[0.342,0.319,0.363,29.0],"gamma":[0.282,0.258,0.307,21.6],"zerodce":[0.289,0.266,0.311,20.9],"robustsam":[0.02,0.013,0.028,1.2]},"box":{"sam":[0.73,0.71,0.748,91.8],"clahe":[0.733,0.713,0.748,92.9],"gamma":[0.725,0.706,0.742,90.7],"zerodce":[0.728,0.707,0.744,90.7],"robustsam":[0.671,0.64,0.698,80.9]}}};
+const M=[["sam","SAM","--s1"],["robustsam","RobustSAM","--s2"],["clahe","CLAHE + SAM","--s3"],["gamma","Gamma + SAM","--s4"],["zerodce","Zero-DCE + SAM","--s5"]];
+const G=[["Our darkness (calibrated to real night)",[["day","Daylight"],["mild","Mild dark"],["medium","Medium dark"],["severe","Severe dark"]]],["RobustSAM's own effects",[["rs_brightness","Low light ×0.6–0.8"],["rs_fog","Fog"],["rs_motion_blur","Motion blur"],["rs_rain","Rain"],["rs_resample_blur","Resample blur"]]]];
+const LV=Object.fromEntries(G.flatMap(g=>g[1]));
+const NOTES={pooled:"All sources pooled. The pooled darkness numbers mix sources that move in opposite directions; see pothole600 and CPRID.",pothole600:"pothole600: larger potholes, close-up. SAM drops in the dark here; this is the cleanest darkness result.","cracks-and-potholes-in-road":"CPRID: tiny potholes seen from a vehicle. SAM's rise in the dark is a box-filling artefact, not robustness.","cnr-road-dataset":"Web images: only 43 potholes in 20 groups, so intervals are wide."};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let src="pooled";
+const s=document.getElementById("ch"),tip=document.getElementById("tip");
+document.getElementById("leg").innerHTML=M.map(m=>`<span><i style="background:var(${m[2]})"></i>${m[1]}</span>`).join("");
+const data=()=>src==="pooled"?D.pooled:D.src[src];
+const draw=()=>{
+  const W=s.clientWidth,H=s.clientHeight,narrow=W<520;
+  const L=narrow?112:170,R=16,T=10,B=34,gh=30;
+  const rows=G.reduce((a,g)=>a+g[1].length,0),rh=(H-T-B-gh*G.length)/rows;
+  const x=v=>L+(W-L-R)*v/0.8;
+  let o="";
+  const ticks=narrow?[0,0.4,0.8]:[0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8];
+  for(const t of ticks){o+=`<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H-B}" stroke="var(--rule)"/><text x="${x(t)}" y="${H-B+20}" text-anchor="middle" style="fill:var(--mut)">${t.toFixed(1)}</text>`;}
+  let y=T;const d=data();
+  for(const [gname,levels] of G){
+    o+=`<text x="0" y="${y+20}" style="font-weight:600">${esc(gname)}</text>`;y+=gh;
+    for(const [k,lab] of levels){
+      const cy=y+rh/2;
+      o+=`<line x1="${L}" x2="${W-R}" y1="${y+rh}" y2="${y+rh}" stroke="var(--rule)" stroke-dasharray="2 3"/>`;
+      o+=`<text x="${L-10}" y="${cy+5}" text-anchor="end">${esc(narrow?lab.replace(" dark","").replace("Low light ×0.6–0.8","Low ×0.7").replace("Resample blur","Resample"):lab)}</text>`;
+      M.forEach((m,i)=>{
+        const v=d[k]&&d[k][m[0]];if(!v)return;
+        const yy=cy+(i-2)*Math.min(7,rh/6),c=`var(${m[2]})`;
+        o+=`<line x1="${x(v[1])}" x2="${x(v[2])}" y1="${yy}" y2="${yy}" style="stroke:${c}" stroke-width="2" opacity=".55"/>`;
+        o+=`<circle cx="${x(v[0])}" cy="${yy}" r="5" style="fill:${c}" stroke="var(--panel)" stroke-width="2" data-t="${esc(m[1]+" · "+lab+": "+v[0].toFixed(3)+" ["+v[1].toFixed(3)+", "+v[2].toFixed(3)+"]")}"/>`;
+      });
+      y+=rh;
+    }
+  }
+  o+=`<text x="${W-R}" y="${H-2}" text-anchor="end" style="fill:var(--mut)">mean IoU</text>`;
+  s.innerHTML=o;
+};
+const ro=new ResizeObserver(draw);ro.observe(s);
+s.addEventListener("pointermove",e=>{const t=e.target.closest("circle");if(!t){tip.style.opacity=0;return}tip.textContent=t.dataset.t;tip.style.opacity=1;const w=tip.offsetWidth;tip.style.left=Math.max(6,Math.min(innerWidth-w-6,e.clientX-w/2))+"px";tip.style.top=(e.clientY-40)+"px";});
+s.addEventListener("pointerleave",()=>tip.style.opacity=0);
+const setNote=()=>document.getElementById("srcnote").textContent=NOTES[src];
+document.querySelectorAll(".ctl button").forEach(b=>b.addEventListener("click",()=>{src=b.dataset.s;document.querySelectorAll(".ctl button").forEach(x=>x.setAttribute("aria-pressed",x===b));setNote();draw();}));
+setNote();
+const cols=G.flatMap(g=>g[1]);
+const vs={};for(const [lv,m,dd,lo,hi,p] of D.vs)(vs[m]??={})[lv]=[dd,lo,hi,p];
+document.getElementById("vs").innerHTML=`<thead><tr><th>Method</th>${cols.map(c=>`<th>${esc(c[1])}</th>`).join("")}</tr></thead><tbody>`+M.slice(1).map(m=>`<tr><td>${esc(m[1])}</td>${cols.map(c=>{const v=(vs[m[0]]||{})[c[0]];if(!v)return"<td></td>";const cl=v[3]>=0.05?"ns":v[0]<0?"neg":"pos";return`<td class="${cl}" title="95% CI [${v[1].toFixed(3)}, ${v[2].toFixed(3)}], Holm p = ${v[3]}">${(v[0]>0?"+":v[0]<0?"−":"")+Math.abs(v[0]).toFixed(3)}</td>`}).join("")}</tr>`).join("")+"</tbody>";
+const bars=(id,k)=>{const n=D.night[k];document.getElementById(id).innerHTML=M.map(m=>{const v=n[m[0]];return`<div><span>${esc(m[1].replace(" + SAM",""))}</span><span class="tr"><span style="width:${v[0]/0.8*100}%;background:var(${m[2]})"></span></span><b>${v[0].toFixed(3)}</b></div>`}).join("");};
+bars("nb","box");bars("np","point");
+}
+</script>
+</body>
+</html>

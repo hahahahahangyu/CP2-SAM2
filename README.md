@@ -4,20 +4,149 @@ A zero-shot benchmark for a final-year project. It asks how well SAM's pothole m
 
 This project replaces an earlier version that measured pothole size with an ArUco marker and YOLO-seg ([capstone-sample](https://github.com/hahahahahangyu/capstone-sample), branch `milestone-3-yolo-seg`). That direction was dropped because a marker on the road isn't practical.
 
-## Design in one paragraph
+**Status (2026-12-08): all experiments are finished.** The results below are final; what is left is the report.
 
-1. Take the Pothole Mix (SHREC 2022) test split, which has hand-drawn masks: 186 images and 206 potholes.
-2. Darken each image to 3 levels with Lv, Li & Lu's model (Eq. 1, `I = β(αI)^γ`) plus CBDNet sensor noise. The levels are calibrated to the brightness of real night images in NPD.
-3. Segment every pothole with the same box prompt, using 5 methods:
-   - plain SAM ViT-B
-   - CLAHE → SAM
-   - adaptive gamma → SAM
-   - Zero-DCE → SAM
-   - RobustSAM-B
-4. Score each mask by IoU against the daylight mask.
-5. Repeat the check on real night images from NPD. NPD has boxes only, so this check is scored at box level.
+**Results page:** open [`results/all_results_page.html`](results/all_results_page.html) in a browser. It compares all five methods, RobustSAM included, under every condition, with a filter for each image source.
 
-The full plan and statistics are in [`research_notes/benchmark_design.md`](research_notes/benchmark_design.md).
+## What was tested
+
+### Five methods
+
+Every method gets the same box prompt around each pothole.
+
+1. Plain SAM ViT-B
+2. CLAHE, then SAM
+3. Adaptive gamma, then SAM
+4. Zero-DCE, then SAM
+5. RobustSAM-B (Chen et al., CVPR 2024): a SAM variant trained for degraded images
+
+### Data and scoring
+
+- **Pothole Mix (SHREC 2022):** all splits, 1,183 daylight images with hand-drawn masks, 2,107 potholes. Three sources:
+
+  | Source | Potholes | Notes |
+  |---|---|---|
+  | pothole600 | 619 | close-up, larger potholes |
+  | CPRID (`cracks-and-potholes-in-road`) | 1,445 | from a vehicle camera; tiny potholes (median 0.16% of the image) |
+  | Web images (`cnr-road-dataset`) | 43 | too few for firm conclusions |
+
+- **Score:** IoU of each mask against the daylight mask. Degradations do not move pixels, so the daylight mask stays valid.
+- **Statistics:**
+  - 95% bootstrap CIs (2,000 resamples) that resample groups of repeat images (651 groups, reviewed by hand), not single images.
+  - Paired Wilcoxon tests with Holm correction.
+- **Real night check (NPD):** 1,183 dark images, 2,206 boxes. NPD has boxes only, so it is scored at box level: the box around SAM's mask against the labelled box.
+
+### Two sets of conditions
+
+| Phase | Conditions | How they were made |
+|---|---|---|
+| 1. Our darkness | Mild, Medium, Severe | Lv, Li & Lu Eq. 1 (`I = β(αI)^γ`) plus CBDNet sensor noise, calibrated to the brightness of real NPD night images (p75, median, p25) |
+| 2. RobustSAM's own effects | low light (pixels × 0.6–0.8), fog, motion blur, rain, resampling blur | the settings copied from RobustSAM's `data/augment.py` (`scripts/degrade.py`) |
+
+### Why darkness was tested first, and RobustSAM's effects second
+
+- **The question is about night.** The project is about road inspection after dark (vans, dashcams). Darkness is the main condition; blur, fog and rain are side questions.
+- **Darkness can be checked against real photos.** The levels were fitted to real NPD night brightness, and NPD gives a real-night test. No pothole dataset has real fog or rain with labels, so those effects stay synthetic.
+- **RobustSAM's "low light" is too mild for night.** Multiplying pixels by 0.6–0.8 leaves an image far brighter than a night road. It could not answer the research question.
+- **The effects run is a fairness check.** RobustSAM collapsed in our darkness, which raised a fair objection: maybe we chose conditions it was never trained for. So we re-ran everything with RobustSAM's own five effects, taken from its own code. It still scores below SAM under every one, so its poor result is not caused by our choice of effects.
+
+## Results
+
+### 1. Darkness (Pothole Mix, mean IoU)
+
+All 2,107 potholes pooled:
+
+| Method | Day | Mild | Medium | Severe |
+|---|---|---|---|---|
+| SAM | 0.571 | 0.555 | 0.570 | 0.586 |
+| CLAHE + SAM | 0.589 | 0.519 | 0.540 | 0.580 |
+| Gamma + SAM | 0.570 | 0.561 | 0.591 | **0.631** |
+| Zero-DCE + SAM | 0.553 | 0.558 | 0.590 | 0.626 |
+| RobustSAM | 0.521 | 0.213 | 0.159 | **0.133** |
+
+**Report this per source, not pooled.** The sources move in opposite directions in the dark:
+
+| Source | SAM, day → Severe | RobustSAM, day → Severe |
+|---|---|---|
+| pothole600 | 0.728 → 0.554 | 0.725 → 0.258 |
+| CPRID | 0.502 → **0.600** (a rise) | 0.433 → 0.072 |
+| Web images | 0.633 → 0.562 | 0.509 → 0.404 |
+
+- **The CPRID rise is an artefact, not robustness.** In daylight SAM under-fills these tiny potholes (median predicted/true area 0.53). Darkness and noise make it fill more of the box prompt (0.86), which happens to approach the true outline.
+- **RobustSAM collapses in the dark in every source.** Pooled drop at Severe: −0.387 [−0.419, −0.356].
+- **Gamma and Zero-DCE help SAM at Severe.** Gain over SAM: +0.045 and +0.040.
+  - pothole600: SAM 0.554 → Gamma 0.619.
+- **CLAHE hurts at Mild and Medium.**
+- **SAM's drop comes from sensor noise, not from darkness.** With noise switched off, SAM at Severe is 0.652, against 0.653 in daylight (first-run noise ablation). RobustSAM's drop comes from the darkness itself.
+
+### 2. RobustSAM's own effects (Pothole Mix, mean IoU, pooled)
+
+| Method | Day | Low light ×0.6–0.8 | Fog | Motion blur | Rain | Resample blur |
+|---|---|---|---|---|---|---|
+| SAM | 0.571 | 0.566 | 0.547 | 0.546 | 0.556 | 0.581 |
+| CLAHE + SAM | 0.589 | 0.584 | 0.566 | 0.548 | 0.565 | 0.597 |
+| Gamma + SAM | 0.570 | 0.557 | 0.560 | 0.545 | 0.559 | 0.581 |
+| Zero-DCE + SAM | 0.553 | 0.552 | 0.535 | 0.529 | 0.541 | 0.566 |
+| RobustSAM | 0.521 | 0.523 | **0.405** | 0.465 | **0.429** | 0.505 |
+
+RobustSAM minus SAM, same potholes:
+
+| Condition | Difference [95% CI] | Holm p |
+|---|---|---|
+| Fog | −0.142 [−0.161, −0.122] | < 0.001 |
+| Rain | −0.128 [−0.147, −0.109] | < 0.001 |
+| Motion blur | −0.081 [−0.096, −0.065] | < 0.001 |
+| Resample blur | −0.075 [−0.092, −0.060] | < 0.001 |
+| Low light ×0.6–0.8 | −0.044 [−0.063, −0.027] | 0.24 (not significant) |
+
+- SAM barely changes under these effects: its drop from daylight is at most −0.025.
+- RobustSAM loses much more than SAM does: −0.116 from daylight under fog, against −0.024 for SAM. It fails by under-segmenting, and empty masks rise from 8.5% in daylight to 17.9% under fog.
+- RobustSAM's mild low light hurts no one. Our Severe level is far harsher, which is why the paper's low-light result does not carry over.
+- Enhancers make little difference here. CLAHE's +0.01 to +0.02 is the same as its daylight gain.
+
+### 3. Real night (NPD, box IoU)
+
+| Method | Box prompt | Centre-point prompt |
+|---|---|---|
+| SAM | 0.730 | 0.330 |
+| CLAHE + SAM | 0.733 | 0.342 |
+| Gamma + SAM | 0.725 | 0.282 |
+| Zero-DCE + SAM | 0.728 | 0.289 |
+| RobustSAM | 0.671 | not valid (see caveats) |
+
+- **The simulation does not match real night.**
+  - Gamma and Zero-DCE help on simulated Severe darkness but hurt on real night photos. With the point prompt, Gamma is −0.048 and Zero-DCE −0.041 against SAM.
+  - CLAHE's +0.012 is not significant.
+- **RobustSAM is also behind SAM on real night photos** with a box prompt.
+
+### Main conclusions
+
+1. RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur.
+2. Plain SAM is fairly robust to blur, fog and rain. Its weakness in the dark is sensor noise.
+3. Simple enhancers (gamma, Zero-DCE) help on simulated darkness, but the gain does not transfer to real night photos. No enhancer is a reliable fix.
+4. Results must be reported per source: pooled darkness numbers hide opposite trends.
+
+### Caveats
+
+- **RobustSAM point prompts:** RobustSAM does not support single-point prompts. It returns empty masks for them even in daylight (74% empty). Never report its point-prompt night score as a night result.
+- **First run:** on the first, smaller run (186 test images, mostly pothole600), RobustSAM scored higher than SAM in daylight (0.707 vs 0.653). On the full set they tie on pothole600 (0.725 vs 0.728).
+- **Synthetic effects:** fog, rain and blur are synthetic. Fog is very dense on many images, and the motion-blur strength varies per image.
+- **Model size:** ViT-B is used for both models. The RobustSAM paper's tables appear to use ViT-L.
+- **NPD:** images are stretched to 640×640, and scoring is box-level only.
+- **Severe level:** Severe sits at luma 0.087, slightly brighter than the NPD p25 (0.081), because of the noise floor.
+- **Figures:** `results/figures/` was made from the first 186-image run. Remake it from the final tables before using it in the report.
+
+### Where the numbers are
+
+| What | Where |
+|---|---|
+| Darkness, full run | `results/tables_all/`, notes in [`research_notes/results_2026-12-01_full.md`](research_notes/results_2026-12-01_full.md) |
+| Real night, box prompt | `results/tables_all_nightbox/` |
+| RobustSAM's effects | `results/tables_effects/`, notes in [`research_notes/results_effects.md`](research_notes/results_effects.md) |
+| First run and noise ablation | `results/tables/`, `results/ablation_noise.csv`, notes in [`research_notes/results_2026-11-19.md`](research_notes/results_2026-11-19.md) |
+| Repeat-image groups | `data/groups/`, notes in [`research_notes/grouping_2026-12-01.md`](research_notes/grouping_2026-12-01.md) |
+
+The original plan and statistics are in [`research_notes/benchmark_design.md`](research_notes/benchmark_design.md).
 
 ## Layout
 
@@ -25,18 +154,25 @@ The full plan and statistics are in [`research_notes/benchmark_design.md`](resea
 configs/levels.json          darkness levels (α, β, γ) + noise; fitted by darken.py calibrate
 scripts/
   darken.py                  Eq.1 + CBDNet noise; `write`, `luma`, `calibrate` commands
-  potholemix.py              test list, GT masks, one box per pothole (≥100 px)
+  degrade.py                 RobustSAM's blur/fog/rain/low-light effects (needs .venv-degrade)
+  potholemix.py              GT masks, one box per pothole (≥100 px)
+  make_manifest.py           list of all Pothole Mix images with potholes, all splits
+  group_duplicates.py        groups of repeat images, for grouped bootstrap CIs
   methods.py                 enhancers (none/CLAHE/gamma/Zero-DCE) + segmenters (SAM, RobustSAM)
-  benchmark.py               methods × levels → results/benchmark.csv (resumable)
-  night_check.py             NPD box-level check → results/night_check.csv
-  analyze.py                 CIs, paired tests, size breakdown → results/tables/
+  benchmark.py               methods × levels → CSV (resumable; --effects-dir for the effects)
+  night_check.py             NPD box-level check
+  analyze.py                 CIs, paired tests, size and source breakdowns → results/tables*/
+  figures.py                 report figures
+  ablation_noise.py          Severe darkness with and without noise
+  diag_robustsam_prompts.py  shows RobustSAM fails on single-point prompts
   check_env.py               loads every model once (run after setup)
-data/manifests/potholemix_test.csv   test list (504 rows; the 186 with n_potholes > 0 are used)
+data/manifests/              image lists (potholemix_all.csv is the full run)
+data/groups/                 repeat-image groups and hand corrections
 docs/RUN_ON_CLOUD.md         step-by-step guide for the cloud GPU run
+cloud/                       GPU setup and run scripts (run_full.sh is the full run)
+results/                     raw CSVs, tables, figures, results pages
+research_notes/              design, results notes, handoff
 legacy/capstone-sample/      original sam_baseline.py + prepare_potholemix.py (reference only)
-cloud/setup_gpu.sh           one-time GPU machine setup (Python 3.10, CUDA torch, weights)
-cloud/run_all.sh             smoke test → benchmark → night check → stats
-research_notes/              design, NPD inspection, handoff notes
 ```
 
 Datasets, weights, third-party code and overlay images are git-ignored.
@@ -60,7 +196,17 @@ POTHOLEMIX_ROOT=data/raw/pothole-mix NPD_ROOT=data/raw/NPD \
   nohup bash cloud/run_all.sh > results/run.log 2>&1 &
 ```
 
-**Sanity check:** the `sam` / `day` cell must reproduce the daylight baseline, a mean IoU of 0.653 (95% CI 0.623–0.680). The ground-truth loader already reproduces the baseline's 186 images, 206 potholes and size counts (8 / 96 / 92 / 10).
+**RobustSAM's effects:** these need old library versions, so they run in a separate `.venv-degrade` (setup in the header of `scripts/degrade.py`):
+
+```bash
+.venv-degrade/bin/python scripts/degrade.py --root data/raw/pothole-mix --out data/degraded
+python scripts/benchmark.py --manifest data/manifests/potholemix_all.csv \
+  --effects-dir data/degraded --out results/benchmark_effects.csv
+```
+
+**Sanity checks:**
+- On the first 186 test images, the `sam` / `day` cell reproduces the daylight baseline, a mean IoU of 0.653.
+- The daylight rows of the effects run match `results/benchmark_all.csv` exactly.
 
 **Darkness levels:** these are already calibrated, in `configs/levels.json`. Mean luma is mild 0.210, medium 0.146 and severe 0.087, against the NPD dark-subset p75, median and p25.
 
@@ -69,7 +215,7 @@ POTHOLEMIX_ROOT=data/raw/pothole-mix NPD_ROOT=data/raw/NPD \
 - **Pothole Mix (SHREC 2022):** CC BY-NC 3.0.
 - **NPD:** Ling, Shi et al., *Electronics* 2024, doi:10.3390/electronics13193790. For research and non-commercial use. The local copy is a Roboflow export with images stretched to 640×640.
 - **Code and weights:**
-  - RobustSAM: Chen et al., CVPR 2024. MIT licence.
+  - RobustSAM: Chen et al., CVPR 2024. MIT licence. Its effect settings are from its `data/augment.py`.
   - Zero-DCE: Guo et al., CVPR 2020. The weights are CC BY-NC 4.0.
   - SAM: Kirillov et al., 2023, run through ultralytics (AGPL-3.0).
 - **Darkening model:** Lv, Li & Lu, arXiv:1908.00682.
