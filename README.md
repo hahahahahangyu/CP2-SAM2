@@ -119,16 +119,43 @@ RobustSAM minus SAM, same potholes:
   - CLAHE's +0.012 is not significant.
 - **RobustSAM is also behind SAM on real night photos** with a box prompt.
 
+### 4. Extra: 3-point prompt, SAM vs RobustSAM (Pothole Mix, mean IoU, pooled)
+
+RobustSAM was trained only with 3 random positive points inside the object mask, never with a single point (`train_ddp.py --num_points 3`, `dataset.py get_prompt`). This extra run gives both models that prompt. The box prompt stays the main result.
+
+Each pothole gets 3 random pixels inside its daylight mask, seeded per pothole. Both models get the same points at every level. All 1,183 images were used.
+
+| Method | Day | Mild | Medium | Severe |
+|---|---|---|---|---|
+| SAM | 0.460 | 0.164 | 0.091 | 0.032 |
+| RobustSAM | 0.295 | 0.106 | 0.083 | 0.060 |
+| RobustSAM minus SAM | −0.165 | −0.057 | −0.008 | +0.028 |
+| RobustSAM empty masks | 28.4% | 55.9% | 60.6% | 64.5% |
+
+SAM never returned an empty mask.
+
+| Source | RobustSAM empty, day → Severe | RobustSAM vs SAM, day | RobustSAM vs SAM, Severe |
+|---|---|---|---|
+| pothole600 | 3.6% → 36.8% | 0.547 vs 0.520 | 0.142 vs 0.067 |
+| CPRID | 39.4% → 77.4% | 0.185 vs 0.432 | 0.020 vs 0.014 |
+| Web images | 16.3% → 25.6% | 0.375 vs 0.548 | 0.240 vs 0.154 |
+
+- **Three points help, but they do not fix RobustSAM.** Its daylight empty rate falls from 74% (one point, 60-image check) to 28%. It still fails on many potholes, mostly on CPRID, and more so in the dark.
+- **RobustSAM is behind SAM in daylight and at Mild.** At Severe it is ahead by +0.028 [+0.021, +0.036], but both scores are near zero, and the grouped Wilcoxon test is not significant (Holm p = 0.12). At Medium the CI includes zero (−0.008 [−0.019, +0.003]), but the Wilcoxon test is significant (Holm p < 0.001). The CI and the test disagree at both levels, so treat Medium and Severe as no clear difference.
+- **pothole600 is the exception.** There RobustSAM matches or beats SAM at every level, but the CIs are wide (242 groups).
+- **A point prompt is much worse than a box in the dark.** With a box, SAM stays near 0.57 at every level. With 3 points, it falls to 0.03 at Severe.
+
 ### Main conclusions
 
-1. RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur.
+1. With a box prompt, RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur.
 2. Plain SAM is fairly robust to blur, fog and rain. Its weakness in the dark is sensor noise.
 3. Simple enhancers (gamma, Zero-DCE) help on simulated darkness, but the gain does not transfer to real night photos. No enhancer is a reliable fix.
 4. Results must be reported per source: pooled darkness numbers hide opposite trends.
 
 ### Caveats
 
-- **RobustSAM point prompts:** RobustSAM does not support single-point prompts. It returns empty masks for them even in daylight (74% empty). Never report its point-prompt night score as a night result.
+- **RobustSAM point prompts:** With a single-point prompt, which it was not trained on (it was trained with three points), RobustSAM returned empty masks 74% of the time even in daylight. Never report its point-prompt night score as a night result.
+- **RobustSAM fails even with its own prompt:** even with its own 3-point training prompt, RobustSAM returned empty masks on potholes: 28% of them in daylight and 65% at Severe (section 4). The empty masks are not only a prompt-format problem.
 - **First run:** on the first, smaller run (186 test images, mostly pothole600), RobustSAM scored higher than SAM in daylight (0.707 vs 0.653). On the full set they tie on pothole600 (0.725 vs 0.728).
 - **Synthetic effects:** fog, rain and blur are synthetic. Fog is very dense on many images, and the motion-blur strength varies per image.
 - **Model size:** ViT-B is used for both models. The RobustSAM paper's tables appear to use ViT-L.
@@ -143,6 +170,7 @@ RobustSAM minus SAM, same potholes:
 | Darkness, full run | `results/tables_all/`, notes in [`research_notes/results_2026-12-01_full.md`](research_notes/results_2026-12-01_full.md) |
 | Real night, box prompt | `results/tables_all_nightbox/` |
 | RobustSAM's effects | `results/tables_effects/`, notes in [`research_notes/results_effects.md`](research_notes/results_effects.md) |
+| 3-point prompt (extra) | `results/benchmark_3pt.csv`, `results/tables_3pt/` (incl. `empty_rate.csv`), 60-image check `results/diag_3pt.csv` |
 | First run and noise ablation | `results/tables/`, `results/ablation_noise.csv`, notes in [`research_notes/results_2026-11-19.md`](research_notes/results_2026-11-19.md) |
 | Repeat-image groups | `data/groups/`, notes in [`research_notes/grouping_2026-12-01.md`](research_notes/grouping_2026-12-01.md) |
 
@@ -165,6 +193,8 @@ scripts/
   figures.py                 report figures
   ablation_noise.py          Severe darkness with and without noise
   diag_robustsam_prompts.py  shows RobustSAM fails on single-point prompts
+  diag_robustsam_3pt.py      1-point vs 3-point prompt, SAM and RobustSAM, 60 images
+  benchmark_3pt.py           3-point prompt run, SAM + RobustSAM, all levels (extra table)
   check_env.py               loads every model once (run after setup)
 data/manifests/              image lists (potholemix_all.csv is the full run)
 data/groups/                 repeat-image groups and hand corrections
