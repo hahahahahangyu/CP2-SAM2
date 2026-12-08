@@ -144,10 +144,18 @@ SAM never returned an empty mask.
 - **RobustSAM is behind SAM in daylight and at Mild.** At Severe it is ahead by +0.028 [+0.021, +0.036], but both scores are near zero, and the grouped Wilcoxon test is not significant (Holm p = 0.12). At Medium the CI includes zero (−0.008 [−0.019, +0.003]), but the Wilcoxon test is significant (Holm p < 0.001). The CI and the test disagree at both levels, so treat Medium and Severe as no clear difference.
 - **pothole600 is the exception.** There RobustSAM matches or beats SAM at every level, but the CIs are wide (242 groups).
 - **A point prompt is much worse than a box in the dark.** With a box, SAM stays near 0.57 at every level. With 3 points, it falls to 0.03 at Severe.
+- **The box prompt is not unfair to RobustSAM.** One could argue that boxes put RobustSAM at a disadvantage, because its released training code uses points only. But its official code supports box prompts (README demo `eval.py --bbox`, the same wiring as our benchmark), and it is built on SAM, which handles boxes. On our data RobustSAM scored higher with a box than with its own 3-point training prompt at every level:
+
+  | RobustSAM | Day | Mild | Medium | Severe |
+  |---|---|---|---|---|
+  | Box | 0.521 | 0.213 | 0.159 | 0.133 |
+  | 3 points | 0.295 | 0.106 | 0.083 | 0.060 |
+
+  So under both prompts, plain SAM is as good as or better than RobustSAM overall. The one exception is pothole600, where RobustSAM matches or beats SAM with 3 points.
 
 ### Main conclusions
 
-1. With a box prompt, RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur.
+1. With a box prompt, RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur. With its own 3-point training prompt it scores lower still, and it is behind SAM in daylight and at Mild, with no clear difference at Medium and Severe (section 4). So the box comparison is not unfair to it.
 2. Plain SAM is fairly robust to blur, fog and rain. Its weakness in the dark is sensor noise.
 3. Simple enhancers (gamma, Zero-DCE) help on simulated darkness, but the gain does not transfer to real night photos. No enhancer is a reliable fix.
 4. Results must be reported per source: pooled darkness numbers hide opposite trends.
