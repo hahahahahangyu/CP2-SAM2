@@ -206,6 +206,23 @@ RobustSAM minus SAM by source (grouped-bootstrap 95% CI):
 - **CPRID decides the pooled result.** It holds 1,445 of the 2,107 potholes, mostly small ones, and RobustSAM is behind there under every effect and prompt.
 - **60-image check:** `scripts/diag_3pt_conditions.py` ran all nine conditions on 60 images (20 per source, one per duplicate group). It agreed in direction everywhere except rain, where it showed no clear difference (−0.021 [−0.086, +0.042]). The full run settles rain: worse pooled, better on pothole600. 60 images are enough to explain the empty masks (the cause is the same in almost every case), but not to rank the models.
 
+### 7. SAM vs RobustSAM by pothole size, and on real night photos
+
+`scripts/size_and_night.py` reads the finished runs (no model is run). Size is the pothole's width as a share of the image width. RobustSAM minus SAM, same potholes, 95% CI from the grouped bootstrap:
+
+| Box prompt | Under 5% | 5–10% | 10–20% | Over 20% |
+|---|---|---|---|---|
+| Pothole Mix, daylight: SAM / RobustSAM | 0.480 / 0.341 | 0.525 / 0.560 | 0.728 / 0.722 | 0.624 / 0.654 |
+| Pothole Mix, daylight: difference | −0.139 [−0.166, −0.114] | +0.035 [+0.021, +0.046] | −0.006 [−0.038, +0.016] | +0.030 [+0.005, +0.051] |
+| Pothole Mix, Mild darkness: difference | −0.460 | −0.222 | −0.327 | −0.165 |
+| NPD real night: difference | −0.188 [−0.314, −0.113] | −0.158 [−0.212, −0.108] | −0.074 [−0.096, −0.053] | 0.000 [−0.014, +0.014] |
+
+- **Small potholes explain the daylight and effects gap.** RobustSAM falls far behind SAM on potholes under 5% of the width and is close to SAM on larger ones. Small potholes are hard for SAM too (0.48 against 0.73 at 10–20%), but much harder for RobustSAM.
+- **It is about size, not CPRID.** On CPRID's own 5–10% and 10–20% potholes, RobustSAM is slightly ahead with a box (+0.038, +0.043). With 3 points a smaller CPRID-only gap remains at the same size (10–20%: −0.083 on CPRID, 0.000 on pothole600).
+- **Darkness hurts RobustSAM at every size**, small potholes most.
+- **Real night photos (NPD, box):** SAM 0.730, RobustSAM 0.671, difference −0.059 [−0.077, −0.041] over 2,206 potholes in 526 groups. Same size pattern as the simulation. RobustSAM's empty masks are rare there (1.5%), because most NPD potholes are large in the frame. NPD is scored at box level, and 3 points were not tested on it (no outlines).
+- **Check with each real pothole counted once.** Pothole600 photographs some potholes many times (over 20%: 213 potholes in 36 groups). Counting each repeat-image group once (the `*_group` columns) keeps the main finding: under 5%, −0.098 [−0.120, −0.075]; real night, −0.047 [−0.059, −0.036]. One reading changes: at 10–20% the daylight box gap becomes −0.051 [−0.075, −0.028]. So "RobustSAM is level with SAM on mid-sized potholes" is not firm; "it falls furthest behind on small potholes" is.
+
 ### Main conclusions
 
 1. With a box prompt, RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur. With its own 3-point training prompt it scores lower still, and it is behind SAM in daylight and at Mild, with no clear difference at Medium and Severe (section 4). So the box comparison is not unfair to it. Under its own fog, rain and blur with its own 3-point prompt, it is also behind SAM pooled (section 6); only on pothole600 does it win there.
@@ -213,6 +230,7 @@ RobustSAM minus SAM by source (grouped-bootstrap 95% CI):
 3. Simple enhancers (gamma, Zero-DCE) help on simulated darkness, but the gain does not transfer to real night photos. No enhancer is a reliable fix.
 4. Results must be reported per source: pooled numbers hide opposite trends.
 5. RobustSAM's empty masks are low confidence, not a pipeline bug: its scores peak just below the 0 cut-off, mostly on small potholes, and darkness makes it worse (section 5).
+6. RobustSAM's daylight gap comes from small potholes, and the result holds on real night photos (NPD, box prompt), with the same size pattern (section 7).
 
 ### Caveats
 
@@ -236,6 +254,7 @@ RobustSAM minus SAM by source (grouped-bootstrap 95% CI):
 | Why RobustSAM returns empty masks | `results/diag_empty/cases.csv`, `demo_check.csv` (overlay PNGs are git-ignored; rerun the script to make them) |
 | 3-point prompt under RobustSAM's effects | `results/benchmark_3pt_effects.csv`, `results/tables_3pt_effects/` (incl. `vs_sam_by_source_both_prompts.csv`, box and 3 points) |
 | 60-image check, all conditions | `results/diag_3pt_conditions/rows.csv`, `summary.csv` |
+| Size comparison and real night, paired | `results/tables_size_night/` (`size_gap.csv`, `size_gap_by_source_day.csv`, `night_box.csv`; `*_group` columns count each group once) |
 | Data behind the results page | `results/page_data/` |
 | First run and noise ablation | `results/tables/`, `results/ablation_noise.csv`, notes in [`research_notes/results_2026-11-19.md`](research_notes/results_2026-11-19.md) |
 | Repeat-image groups | `data/groups/`, notes in [`research_notes/grouping_2026-12-01.md`](research_notes/grouping_2026-12-01.md) |
@@ -262,6 +281,7 @@ scripts/
   diag_robustsam_3pt.py      1-point vs 3-point prompt, SAM and RobustSAM, 60 images
   benchmark_3pt.py           3-point prompt run, SAM + RobustSAM, all levels (extra table; --effects-dir for the effects)
   diag_robustsam_empty.py    why RobustSAM's masks are empty: raw scores, all candidates, official eval.py, overlays
+  size_and_night.py          SAM vs RobustSAM by pothole size, and paired on NPD real night (reads finished runs)
   diag_3pt_conditions.py     60 images, 3 points, darkness + RobustSAM's effects, with empty-mask diagnostics
   check_env.py               loads every model once (run after setup)
 data/manifests/              image lists (potholemix_all.csv is the full run)
