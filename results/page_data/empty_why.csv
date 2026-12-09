@@ -1,0 +1,7 @@
+key,prompt,source,n_empty,median_max_logit,pct_within_1,pct_within_2,iou_if_cutoff_m2,pct_other_slots_nonempty,pct_official_also_empty
+3-point|Web images,3-point,Web images,20,-0.5,80.0,95.0,0.203,0.0,100.0
+3-point|CPRID,3-point,CPRID,20,-0.53,85.0,95.0,0.132,0.0,100.0
+3-point|pothole600,3-point,pothole600,20,-0.24,95.0,100.0,0.127,0.0,100.0
+box|Web images,box,Web images,20,-1.34,45.0,75.0,0.319,0.0,100.0
+box|CPRID,box,CPRID,20,-0.81,60.0,90.0,0.297,0.0,100.0
+box|pothole600,box,pothole600,20,-0.53,100.0,100.0,0.667,0.0,100.0

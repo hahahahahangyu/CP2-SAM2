@@ -1,0 +1,5 @@
+image,H,W,mean_luma,box_mask_frac,pts_mask_frac
+blur,320,400,0.438,0.395,0.39
+haze,267,400,0.742,0.439,0.398
+lowlight,800,1200,0.132,0.491,0.487
+rain,300,400,0.442,0.366,0.352

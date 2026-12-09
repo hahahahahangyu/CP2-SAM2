@@ -153,17 +153,71 @@ SAM never returned an empty mask.
 
   So under both prompts, plain SAM is as good as or better than RobustSAM overall. The one exception is pothole600, where RobustSAM matches or beats SAM with 3 points.
 
+### 5. Why RobustSAM returns empty masks
+
+A pixel joins the mask when the model's raw score (logit) is above 0, a 50% chance. This cut-off was never changed: every number in this README uses 0. `scripts/diag_robustsam_empty.py` re-ran 120 empty cases from the full runs (20 per source and prompt) plus 36 non-empty ones, and read the scores before the cut-off.
+
+| Check | Result |
+|---|---|
+| Our pipeline vs RobustSAM's own `eval.py` code | Same empty masks in all 120 cases. The only differences were 1–60 pixels on non-empty masks (GPU rounding). On RobustSAM's own 4 demo images the model gives proper masks, so the weights load correctly. |
+| Prompt coordinates after resizing to 1024 | Correct, within 0.4 px. All 3 points fall inside the pothole. No mask file was resized. |
+| Other mask candidates | The single mask is slot 0 of the robust decoder, the only slot RobustSAM was trained on (`multimask_output=False`). The other 3 slots were empty in all 120 cases. Its predicted-IoU score is a flat 0.45, so it cannot pick a better mask either. |
+| Raw scores | Near misses. The top score in the image has a median of −0.2 to −1.3, and 75–100% of empties are within 2 of the cut-off. None is below −8. |
+| Lower cut-off (−2, diagnostic only) | Mean IoU 0.67 on pothole600 with a box, but only about 0.3 on CPRID and web: on small potholes the model is also unsure *where* the pothole is. Choosing a cut-off from these images would be tuning on the test set, so it is not used. |
+
+The empty rate is driven by pothole size, and darkness makes it worse (box prompt, all 2,107 potholes; size = pothole width as a share of image width):
+
+| Pothole size | Day | Mild | Medium | Severe |
+|---|---|---|---|---|
+| < 5% | 20% | 67% | 84% | 92% |
+| 5–10% | 0% | 22% | 35% | 43% |
+| 10–20% | 0% | 6% | 10% | 13% |
+| > 20% | 0% | 0% | 1% | 2% |
+
+62% of CPRID potholes are under 5%; pothole600 has none. That is why CPRID is hit hardest.
+
+### 6. Extra: 3-point prompt under RobustSAM's own effects (Pothole Mix, mean IoU)
+
+The same 3 points as section 4, on the effect images of section 2. All 1,183 images.
+
+| Condition | SAM | RobustSAM | RobustSAM minus SAM [95% CI] | RobustSAM empty |
+|---|---|---|---|---|
+| Day | 0.460 | 0.295 | −0.165 [−0.191, −0.138] | 28.4% |
+| Low light ×0.6–0.8 | 0.450 | 0.289 | −0.161 [−0.185, −0.136] | 29.0% |
+| Fog | 0.312 | 0.200 | −0.111 [−0.134, −0.089] | 41.1% |
+| Motion blur | 0.350 | 0.265 | −0.085 [−0.111, −0.062] | 27.6% |
+| Rain | 0.345 | 0.218 | −0.126 [−0.159, −0.093] | 34.2% |
+| Resample blur | 0.403 | 0.283 | −0.120 [−0.148, −0.091] | 27.5% |
+
+All differences have Holm p < 0.001. SAM never returned an empty mask.
+
+RobustSAM minus SAM by source (grouped-bootstrap 95% CI):
+
+| Source | Prompt | Day | Fog | Motion blur | Rain | Resample blur |
+|---|---|---|---|---|---|---|
+| pothole600 | 3 points | +0.027 [−0.008, +0.060] | +0.033 [0.000, +0.067] | **+0.081** [+0.054, +0.107] | **+0.130** [+0.101, +0.163] | **+0.071** [+0.038, +0.106] |
+| pothole600 | box | −0.003 | −0.132 | −0.067 | −0.168 | −0.050 |
+| CPRID | 3 points | −0.247 | −0.175 | −0.155 | −0.236 | −0.202 |
+| CPRID | box | −0.069 | −0.147 | −0.086 | −0.110 | −0.085 |
+| Web images | 3 points | −0.173 | −0.053 [−0.114, +0.029] | −0.140 | −0.124 | −0.121 |
+
+- **Pooled, RobustSAM is behind SAM under all five of its own effects** with the 3-point prompt, as it is with a box (section 2).
+- **pothole600 with 3 points is the one place where RobustSAM's training shows.** There it beats SAM under rain, motion blur and resample blur. With a box it loses on pothole600 too, because SAM with a box barely drops.
+- **CPRID decides the pooled result.** It holds 1,445 of the 2,107 potholes, mostly small ones, and RobustSAM is behind there under every effect and prompt.
+- **60-image check:** `scripts/diag_3pt_conditions.py` ran all nine conditions on 60 images (20 per source, one per duplicate group). It agreed in direction everywhere except rain, where it showed no clear difference (−0.021 [−0.086, +0.042]). The full run settles rain: worse pooled, better on pothole600. 60 images are enough to explain the empty masks (the cause is the same in almost every case), but not to rank the models.
+
 ### Main conclusions
 
-1. With a box prompt, RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur. With its own 3-point training prompt it scores lower still, and it is behind SAM in daylight and at Mild, with no clear difference at Medium and Severe (section 4). So the box comparison is not unfair to it.
+1. With a box prompt, RobustSAM never beats plain SAM on these potholes. It falls far behind in darkness, and also under its own fog, rain and blur. With its own 3-point training prompt it scores lower still, and it is behind SAM in daylight and at Mild, with no clear difference at Medium and Severe (section 4). So the box comparison is not unfair to it. Under its own fog, rain and blur with its own 3-point prompt, it is also behind SAM pooled (section 6); only on pothole600 does it win there.
 2. Plain SAM is fairly robust to blur, fog and rain. Its weakness in the dark is sensor noise.
 3. Simple enhancers (gamma, Zero-DCE) help on simulated darkness, but the gain does not transfer to real night photos. No enhancer is a reliable fix.
-4. Results must be reported per source: pooled darkness numbers hide opposite trends.
+4. Results must be reported per source: pooled numbers hide opposite trends.
+5. RobustSAM's empty masks are low confidence, not a pipeline bug: its scores peak just below the 0 cut-off, mostly on small potholes, and darkness makes it worse (section 5).
 
 ### Caveats
 
 - **RobustSAM point prompts:** With a single-point prompt, which it was not trained on (it was trained with three points), RobustSAM returned empty masks 74% of the time even in daylight. Never report its point-prompt night score as a night result.
-- **RobustSAM fails even with its own prompt:** even with its own 3-point training prompt, RobustSAM returned empty masks on potholes: 28% of them in daylight and 65% at Severe (section 4). The empty masks are not only a prompt-format problem.
+- **RobustSAM fails even with its own prompt:** even with its own 3-point training prompt, RobustSAM returned empty masks on potholes: 28% of them in daylight and 65% at Severe (section 4). The empty masks are not only a prompt-format problem. Section 5 shows they are near misses at the 0 cut-off, mostly on small potholes.
 - **First run:** on the first, smaller run (186 test images, mostly pothole600), RobustSAM scored higher than SAM in daylight (0.707 vs 0.653). On the full set they tie on pothole600 (0.725 vs 0.728).
 - **Synthetic effects:** fog, rain and blur are synthetic. Fog is very dense on many images, and the motion-blur strength varies per image.
 - **Model size:** ViT-B is used for both models. The RobustSAM paper's tables appear to use ViT-L.
@@ -179,6 +233,10 @@ SAM never returned an empty mask.
 | Real night, box prompt | `results/tables_all_nightbox/` |
 | RobustSAM's effects | `results/tables_effects/`, notes in [`research_notes/results_effects.md`](research_notes/results_effects.md) |
 | 3-point prompt (extra) | `results/benchmark_3pt.csv`, `results/tables_3pt/` (incl. `empty_rate.csv`), 60-image check `results/diag_3pt.csv` |
+| Why RobustSAM returns empty masks | `results/diag_empty/cases.csv`, `demo_check.csv` (overlay PNGs are git-ignored; rerun the script to make them) |
+| 3-point prompt under RobustSAM's effects | `results/benchmark_3pt_effects.csv`, `results/tables_3pt_effects/` (incl. `vs_sam_by_source_both_prompts.csv`, box and 3 points) |
+| 60-image check, all conditions | `results/diag_3pt_conditions/rows.csv`, `summary.csv` |
+| Data behind the results page | `results/page_data/` |
 | First run and noise ablation | `results/tables/`, `results/ablation_noise.csv`, notes in [`research_notes/results_2026-11-19.md`](research_notes/results_2026-11-19.md) |
 | Repeat-image groups | `data/groups/`, notes in [`research_notes/grouping_2026-12-01.md`](research_notes/grouping_2026-12-01.md) |
 
@@ -202,7 +260,9 @@ scripts/
   ablation_noise.py          Severe darkness with and without noise
   diag_robustsam_prompts.py  shows RobustSAM fails on single-point prompts
   diag_robustsam_3pt.py      1-point vs 3-point prompt, SAM and RobustSAM, 60 images
-  benchmark_3pt.py           3-point prompt run, SAM + RobustSAM, all levels (extra table)
+  benchmark_3pt.py           3-point prompt run, SAM + RobustSAM, all levels (extra table; --effects-dir for the effects)
+  diag_robustsam_empty.py    why RobustSAM's masks are empty: raw scores, all candidates, official eval.py, overlays
+  diag_3pt_conditions.py     60 images, 3 points, darkness + RobustSAM's effects, with empty-mask diagnostics
   check_env.py               loads every model once (run after setup)
 data/manifests/              image lists (potholemix_all.csv is the full run)
 data/groups/                 repeat-image groups and hand corrections
@@ -240,6 +300,16 @@ POTHOLEMIX_ROOT=data/raw/pothole-mix NPD_ROOT=data/raw/NPD \
 .venv-degrade/bin/python scripts/degrade.py --root data/raw/pothole-mix --out data/degraded
 python scripts/benchmark.py --manifest data/manifests/potholemix_all.csv \
   --effects-dir data/degraded --out results/benchmark_effects.csv
+```
+
+**3-point prompt under the effects** (reuses `data/degraded`; copy the daylight rows from `results/benchmark_3pt.csv` into the output first to skip them):
+
+```bash
+POTHOLEMIX_ROOT=data/raw/pothole-mix python scripts/benchmark_3pt.py --effects-dir data/degraded \
+  --levels day rs_brightness rs_fog rs_motion_blur rs_rain rs_resample_blur \
+  --out results/benchmark_3pt_effects.csv
+python scripts/analyze.py --bench results/benchmark_3pt_effects.csv \
+  --groups data/groups/potholemix_groups.csv --by-source --out results/tables_3pt_effects
 ```
 
 **Sanity checks:**

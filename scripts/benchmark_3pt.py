@@ -16,6 +16,11 @@ reference; it is NOT given to the model) plus `prompt` and `points`. Resumable l
     POTHOLEMIX_ROOT=data/raw/pothole-mix python scripts/benchmark_3pt.py
     python scripts/analyze.py --bench results/benchmark_3pt.csv \
         --groups data/groups/potholemix_groups.csv --by-source --out results/tables_3pt
+
+RobustSAM's own effects (images from scripts/degrade.py), same points:
+    POTHOLEMIX_ROOT=data/raw/pothole-mix python scripts/benchmark_3pt.py --effects-dir data/degraded \
+        --levels day rs_brightness rs_fog rs_motion_blur rs_rain rs_resample_blur \
+        --out results/benchmark_3pt_effects.csv
 """
 from __future__ import annotations
 
@@ -41,12 +46,23 @@ def main(argv=None) -> int:
     ap.add_argument("--root", type=Path, help="Pothole Mix root (or env POTHOLEMIX_ROOT)")
     ap.add_argument("--out", type=Path, default=REPO / "results" / "benchmark_3pt.csv")
     ap.add_argument("--levels", nargs="+", default=["day", "mild", "medium", "severe"])
+    ap.add_argument("--effects-dir", type=Path,
+                    help="folder of pre-generated effects (scripts/degrade.py); a level named like a "
+                         "subfolder is read from there instead of being darkened")
     ap.add_argument("--limit", type=int, help="first N images only (smoke test)")
     ap.add_argument("--device", default="cuda")
     a = ap.parse_args(argv)
 
     cfg = dk.load_config()
+    effects = sorted(d.name for d in a.effects_dir.iterdir() if d.is_dir()) if a.effects_dir else []
+    for lv in a.levels:
+        if lv != "day" and lv not in cfg.levels and lv not in effects:
+            ap.error(f"unknown level {lv}")
     samples = load_samples(a.manifest, a.root, a.limit)
+    missing = [p for s in samples for lv in a.levels if lv in effects
+               if not (p := a.effects_dir / lv / f"{Path(s.name).stem}.png").exists()]
+    if missing:
+        ap.error(f"{len(missing)} effect images missing, e.g. {missing[0]}")
     print(f"{len(samples)} images, {sum(len(s.instances) for s in samples)} potholes, levels {a.levels}")
     segs = {"sam": UltralyticsSAM(a.device), "robustsam": RobustSAM(a.device)}
     run = {"sam": lambda img, pts: sam_points(segs["sam"], img, pts),
@@ -66,7 +82,12 @@ def main(argv=None) -> int:
         H, W = day.shape[:2]
         pts = {g.pothole_id: three_points(g.mask, s.name, g.pothole_id) for g in s.instances}
         for lv in a.levels:
-            img = day if lv == "day" else dk.darken_uint8(day, lv, cfg, s.name)
+            if lv in effects:
+                img = read_rgb(a.effects_dir / lv / f"{Path(s.name).stem}.png")
+                if img.shape != day.shape:   # daylight masks and points are reused
+                    raise ValueError(f"{s.name} {lv}: {img.shape} != {day.shape}")
+            else:
+                img = day if lv == "day" else dk.darken_uint8(day, lv, cfg, s.name)
             luma = mean_luma(img)
             for m in ("sam", "robustsam"):
                 if (s.name, lv, m) in done or not s.instances:

@@ -1,0 +1,49 @@
+key,prompt,source,condition,n,groups,sam_iou,robustsam_iou,diff,ci_lo,ci_hi
+3-point|All sources|day,3-point,All sources,day,2107,,,,-0.165,-0.191,-0.138
+3-point|All sources|rs_brightness,3-point,All sources,rs_brightness,2107,,,,-0.161,-0.185,-0.136
+3-point|All sources|rs_fog,3-point,All sources,rs_fog,2107,,,,-0.111,-0.134,-0.089
+3-point|All sources|rs_motion_blur,3-point,All sources,rs_motion_blur,2107,,,,-0.085,-0.111,-0.062
+3-point|All sources|rs_rain,3-point,All sources,rs_rain,2107,,,,-0.126,-0.159,-0.093
+3-point|All sources|rs_resample_blur,3-point,All sources,rs_resample_blur,2107,,,,-0.12,-0.148,-0.091
+box|All sources|day,box,All sources,day,2107,,,,-0.051,-0.069,-0.033
+box|All sources|rs_brightness,box,All sources,rs_brightness,2107,,,,-0.044,-0.063,-0.027
+box|All sources|rs_fog,box,All sources,rs_fog,2107,,,,-0.142,-0.161,-0.122
+box|All sources|rs_motion_blur,box,All sources,rs_motion_blur,2107,,,,-0.081,-0.096,-0.065
+box|All sources|rs_rain,box,All sources,rs_rain,2107,,,,-0.128,-0.147,-0.109
+box|All sources|rs_resample_blur,box,All sources,rs_resample_blur,2107,,,,-0.075,-0.092,-0.06
+3-point|Web images|day,3-point,Web images,day,43,20,0.548,0.375,-0.173,-0.244,-0.094
+3-point|Web images|rs_brightness,3-point,Web images,rs_brightness,43,20,0.553,0.384,-0.17,-0.242,-0.089
+3-point|Web images|rs_fog,3-point,Web images,rs_fog,43,20,0.478,0.424,-0.053,-0.114,0.029
+3-point|Web images|rs_motion_blur,3-point,Web images,rs_motion_blur,43,20,0.556,0.416,-0.14,-0.193,-0.061
+3-point|Web images|rs_rain,3-point,Web images,rs_rain,43,20,0.466,0.343,-0.124,-0.197,-0.052
+3-point|Web images|rs_resample_blur,3-point,Web images,rs_resample_blur,43,20,0.549,0.428,-0.121,-0.185,-0.043
+3-point|CPRID|day,3-point,CPRID,day,1445,389,0.432,0.185,-0.247,-0.264,-0.228
+3-point|CPRID|rs_brightness,3-point,CPRID,rs_brightness,1445,389,0.423,0.186,-0.238,-0.255,-0.219
+3-point|CPRID|rs_fog,3-point,CPRID,rs_fog,1445,389,0.305,0.13,-0.175,-0.191,-0.158
+3-point|CPRID|rs_motion_blur,3-point,CPRID,rs_motion_blur,1445,389,0.354,0.199,-0.155,-0.17,-0.138
+3-point|CPRID|rs_rain,3-point,CPRID,rs_rain,1445,389,0.38,0.143,-0.236,-0.254,-0.218
+3-point|CPRID|rs_resample_blur,3-point,CPRID,rs_resample_blur,1445,389,0.389,0.187,-0.202,-0.22,-0.181
+3-point|pothole600|day,3-point,pothole600,day,619,242,0.52,0.547,0.027,-0.008,0.06
+3-point|pothole600|rs_brightness,3-point,pothole600,rs_brightness,619,242,0.505,0.522,0.018,-0.022,0.053
+3-point|pothole600|rs_fog,3-point,pothole600,rs_fog,619,242,0.316,0.348,0.033,0.0,0.067
+3-point|pothole600|rs_motion_blur,3-point,pothole600,rs_motion_blur,619,242,0.326,0.407,0.081,0.054,0.107
+3-point|pothole600|rs_rain,3-point,pothole600,rs_rain,619,242,0.254,0.384,0.13,0.101,0.163
+3-point|pothole600|rs_resample_blur,3-point,pothole600,rs_resample_blur,619,242,0.427,0.497,0.071,0.038,0.106
+box|Web images|day,box,Web images,day,43,20,0.633,0.509,-0.124,-0.191,-0.013
+box|Web images|rs_brightness,box,Web images,rs_brightness,43,20,0.638,0.515,-0.123,-0.19,-0.017
+box|Web images|rs_fog,box,Web images,rs_fog,43,20,0.671,0.557,-0.114,-0.179,-0.014
+box|Web images|rs_motion_blur,box,Web images,rs_motion_blur,43,20,0.665,0.552,-0.112,-0.185,-0.004
+box|Web images|rs_rain,box,Web images,rs_rain,43,20,0.614,0.476,-0.139,-0.217,-0.018
+box|Web images|rs_resample_blur,box,Web images,rs_resample_blur,43,20,0.683,0.568,-0.115,-0.185,-0.006
+box|CPRID|day,box,CPRID,day,1445,389,0.502,0.433,-0.069,-0.09,-0.049
+box|CPRID|rs_brightness,box,CPRID,rs_brightness,1445,389,0.496,0.442,-0.055,-0.075,-0.036
+box|CPRID|rs_fog,box,CPRID,rs_fog,1445,389,0.476,0.328,-0.147,-0.167,-0.126
+box|CPRID|rs_motion_blur,box,CPRID,rs_motion_blur,1445,389,0.482,0.396,-0.086,-0.103,-0.069
+box|CPRID|rs_rain,box,CPRID,rs_rain,1445,389,0.489,0.379,-0.11,-0.13,-0.089
+box|CPRID|rs_resample_blur,box,CPRID,rs_resample_blur,1445,389,0.514,0.43,-0.085,-0.104,-0.067
+box|pothole600|day,box,pothole600,day,619,242,0.728,0.725,-0.003,-0.035,0.017
+box|pothole600|rs_brightness,box,pothole600,rs_brightness,619,242,0.725,0.712,-0.013,-0.048,0.009
+box|pothole600|rs_fog,box,pothole600,rs_fog,619,242,0.704,0.572,-0.132,-0.18,-0.092
+box|pothole600|rs_motion_blur,box,pothole600,rs_motion_blur,619,242,0.688,0.621,-0.067,-0.102,-0.04
+box|pothole600|rs_rain,box,pothole600,rs_rain,619,242,0.709,0.541,-0.168,-0.219,-0.124
+box|pothole600|rs_resample_blur,box,pothole600,rs_resample_blur,619,242,0.729,0.678,-0.05,-0.085,-0.027
